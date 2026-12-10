@@ -1,15 +1,16 @@
-#include "random"
+#include <cctype>
+#include <cmath>
+#include <iomanip>
 #include <iostream>
 #include <limits>
-#include <math.h>
+#include <random>
 #include <raylib.h>
 #include <string>
+#include <utility>
 #include <vector>
 
 // math
 const double dt = 1.0 / 252.0;
-const double e = 2.718281828459045;
-std::random_device rd;
 std::mt19937 engine(2);
 std::normal_distribution<double> dist(0.0, 1.0);
 // window h & w
@@ -49,8 +50,9 @@ void create_window(std::vector<Company_structure> companies);
 double calculate_trend(double startingprice, double dt, double mu);
 double calculate_shock(double vol, double startingprice, double dt, double Z);
 double N(double x);
-double black_scholes(double K, double s, int time, double r, double vol);
+double black_scholes(double K, double S, double time, double r, double vol);
 void simulate(std::vector<Company_structure> &companies, double dt);
+void ask_strike(const std::vector<Company_structure> &companies);
 
 int main() {
 
@@ -65,10 +67,30 @@ int main() {
   };
 
   simulate(companies, dt);
-  create_window(companies);
+  int choice = 0;
+  while (choice != 3) {
+    std::cout << "View Chart (1), View Stock Options (2), Quit (3) << ";
+
+    if (!(std::cin >> choice)) {
+      if (std::cin.eof()) {
+        break;
+      }
+      std::cin.clear();
+      std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+      continue;
+    }
+
+    if (choice == 1) {
+      std::cout << "Displaying Chart" << "\n";
+      create_window(companies);
+    } else if (choice == 2) {
+      std::cout << "Prompting Stock option" << "\n";
+      ask_strike(companies);
+    }
+  }
 
   return 0;
-};
+}
 
 double calculate_trend(double startingprice, double dt, double mu) {
   double trend = mu * startingprice * dt;
@@ -100,10 +122,11 @@ void simulate(std::vector<Company_structure> &companies, double dt) {
   }
 }
 
-double black_scholes(double K, double S, int time, double r, double vol) {
+double black_scholes(double K, double S, double time, double r, double vol) {
   double option;
-  double d1 = std::log(S / K) + (r + 0.50 * pow(vol, 2)) / vol * sqrt(time);
-  double d2 = d1 - vol * sqrt(time);
+  double d1 = (std::log(S / K) + (r + 0.50 * std::pow(vol, 2)) * time) /
+              (vol * std::sqrt(time));
+  double d2 = d1 - vol * std::sqrt(time);
   option = S * N(d1) - K * std::exp(-r * time) * N(d2);
   return option;
 }
@@ -187,4 +210,38 @@ Vector2 to_pixel(int day, double price, int n, double lo, double hi) {
   float gap = 740.0f / (n - 1);
   float x = 80 + day * gap;
   return {x, y};
-};
+}
+
+void ask_strike(const std::vector<Company_structure> &companies) {
+  const double r = 0.025;
+  const double T = 1.0;
+
+  for (const auto &c : companies) {
+    const double S = c.prices.back();
+
+    std::cout << "--------------------------------------------\n"
+              << "Company: " << c.ticker << '\n'
+              << "Current price: " << std::fixed << std::setprecision(2) << S
+              << '\n'
+              << "Would you like to set a strike? (y/n): ";
+
+    char choice;
+    if (!(std::cin >> choice))
+      return;
+    if (std::tolower(static_cast<unsigned char>(choice)) != 'y')
+      continue;
+
+    double K;
+    std::cout << "Strike (above 0): ";
+    while (!(std::cin >> K) || K <= 0) {
+      if (std::cin.eof())
+        return;
+      std::cin.clear();
+      std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+      std::cout << "Enter a number above 0: ";
+    }
+
+    const double option = black_scholes(K, S, T, r, c.sigma);
+    std::cout << "Call option price: " << option << '\n';
+  }
+}
